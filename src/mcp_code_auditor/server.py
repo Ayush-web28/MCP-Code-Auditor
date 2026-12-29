@@ -13,6 +13,7 @@ from mcp_code_auditor.models import (
     ComplexityReport,
     SecurityFinding,
 )
+from mcp_code_auditor.outline import build_file_outline
 from mcp_code_auditor.security_scanner import scan_file
 from mcp_code_auditor.utils import iter_python_files
 
@@ -85,6 +86,29 @@ async def git_churn_hotspots(
     report = analyze_git_churn(target, limit=limit)
     await ctx.report_progress(progress=1, total=1)
     return report
+
+
+@mcp.resource("ast://outline/{filepath}")
+def get_file_outline(filepath: str) -> str:
+    """Return a clean structural outline (imports, classes, functions, docstrings) of a Python file."""
+    return build_file_outline(filepath)
+
+
+@mcp.prompt()
+def security_and_architecture_audit(target_path: str) -> str:
+    """Reusable workflow guiding the AI through a full security, complexity, and churn audit."""
+    return (
+        f"Perform a thorough security and architecture audit of `{target_path}`:\n\n"
+        "1. Run `scan_security` on the target path to identify vulnerabilities "
+        "(eval/exec, unsafe deserialization, shell=True, SQL injection, hardcoded secrets).\n"
+        "2. Run `analyze_complexity_and_dead_code` to surface high-complexity functions "
+        "and potentially unused symbols.\n"
+        "3. Run `git_churn_hotspots` (if inside a git repository) to correlate "
+        "frequently edited files with high complexity.\n"
+        "4. For any high-risk files, inspect `ast://outline/{filepath}` before reading full code.\n"
+        "5. Produce a prioritized report grouped by severity (High / Medium / Low) "
+        "citing exact file paths, line numbers, and concrete remediation steps."
+    )
 
 
 def main() -> None:
