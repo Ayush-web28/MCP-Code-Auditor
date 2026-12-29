@@ -5,7 +5,14 @@ import sys
 from pathlib import Path
 from mcp.server.mcpserver import Context, MCPServer
 
-from mcp_code_auditor.models import AuditReport, SecurityFinding
+from mcp_code_auditor.complexity import analyze_codebase
+from mcp_code_auditor.git_churn import analyze_git_churn
+from mcp_code_auditor.models import (
+    AuditReport,
+    ChurnReport,
+    ComplexityReport,
+    SecurityFinding,
+)
 from mcp_code_auditor.security_scanner import scan_file
 from mcp_code_auditor.utils import iter_python_files
 
@@ -50,6 +57,34 @@ async def scan_security(path: str, ctx: Context) -> AuditReport:
         skipped_files=skipped,
         findings=findings,
     )
+
+
+@mcp.tool()
+async def analyze_complexity_and_dead_code(
+    path: str,
+    ctx: Context,
+    complexity_threshold: int = 10,
+) -> ComplexityReport:
+    """Analyze cyclomatic complexity and flag potentially unused functions or classes."""
+    target = Path(path).resolve()
+    await ctx.info(f"Analyzing complexity and dead code under {target}")
+    report, _ = analyze_codebase(target, complexity_threshold=complexity_threshold)
+    await ctx.report_progress(progress=1, total=1)
+    return report
+
+
+@mcp.tool()
+async def git_churn_hotspots(
+    path: str,
+    ctx: Context,
+    limit: int = 10,
+) -> ChurnReport:
+    """Find frequently modified Python files via `git log` and correlate churn with complexity."""
+    target = Path(path).resolve()
+    await ctx.info(f"Analyzing git churn hotspots in {target}")
+    report = analyze_git_churn(target, limit=limit)
+    await ctx.report_progress(progress=1, total=1)
+    return report
 
 
 def main() -> None:
